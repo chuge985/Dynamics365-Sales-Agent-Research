@@ -20,7 +20,7 @@ Copilot Chat isn't available in your region. You can still use Search and Apps.
 3. 选择Feature 栏（需要一些时间等待该页内容加载出来）
 4. 找到 Enable M365 Copilot in model-driven apps
 5. 下拉选择 On
-![alt text](./image-EnableMDACopilot.png)
+![alt text](./image-enableMDACopilot.png)
 6. 点击Save
    
 ### 将 Sales Agent 作为默认Agent（可选）
@@ -35,7 +35,7 @@ Copilot Chat isn't available in your region. You can still use Search and Apps.
 ### 在Copilot 处选择 Chat
 当Copilot 图标处出现下拉箭头时，下拉选择Chat
 侧边栏和Agent 已经可用
-![alt text](./image-AgentAvailable.png)
+![alt text](./image-selectChat.png)
 
 # 使用上传的Agent
 https://learn.microsoft.com/en-us/microsoft-agent-365/admin/agent-registry-overview#upload-custom-agent
