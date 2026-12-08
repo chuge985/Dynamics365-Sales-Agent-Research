@@ -17,13 +17,13 @@
 <fieldset id="goals" hidden disabled><legend>2026 年 12 月全月目标（条，含 1–2 日）</legend><div class="grid" id="goalInputs"></div></fieldset>
 <div id="presets"></div></section>
 <div class="grid" id="cards"></div>
-<section><h2>历史合计与生产对照</h2>
-<details><summary>补录 2026 年 12 月 1–2 日实际新增数</summary><p>留空时使用原 b = 0.002 基准的全月量 × 2/31，不随情景变化。若已知实绩，可按对象单独替换。</p><div class="grid" id="actuals"></div></details>
-<div class="scroll"><table><thead><tr><th>指标（条）</th><th>Lead</th><th>Opportunity</th></tr></thead><tbody id="checks"></tbody></table></div>
-<small>23 个月对照值 = 截至 12 月 2 日生产累计 − 12 月前两天新增量。留空时为估算对照，并非独立观测。差额为零表示累计约束满足，不代表各月估算等于实绩。</small></section>
 <section><h2>61 个月的新增量与环比</h2>
 <p>2021 年 12 月至 2026 年 12 月 · 前 37 个月因缺少月明细，按更早时期月均量平铺；第 38 个月起按增长函数推算。首月无上月可比。</p>
 <div class="scroll" id="timeline" tabindex="0" aria-label="月度明细，可滚动"><table><thead><tr><th>序号</th><th>月份</th><th>Lead（条）</th><th>环比</th><th>Opportunity（条）</th><th>环比</th></tr></thead><tbody id="months"></tbody></table></div><small>各月保留两位小数显示，合计按未取整值计算。</small></section>
+<section><h2>历史合计与生产对照</h2>
+<details><summary>补录 2026 年 12 月 1–2 日实际新增数</summary><p>留空时使用原 b = 0.002 基准的全月量 × 2/31，不随情景变化。若已知实绩，可按对象单独替换。</p><div class="grid" id="actuals"></div></details>
+<div class="scroll"><table><thead><tr><th>指标（条）</th><th>Lead</th><th>Opportunity</th></tr></thead><tbody id="checks"></tbody></table></div>
+<small>滚动五年按 2021-12-03 至 2026-12-02 对齐：前 60 个整月合计 − 首月估算量 × 2/31 + 2026 年 12 月前两天新增量。近 23 个月对照也使用同一份前两天数据（实绩优先）。差额为零表示满足生产累计约束，不代表逐月预测准确。</small></section>
 <section><h2>生产数据与模型起点</h2>
 <div class="scroll"><table><thead><tr><th>对象</th><th>近 5 年 T</th><th>近期 R</th><th>更早时期 T − R</th><th>起点 N(0)</th></tr></thead><tbody id="history"></tbody></table></div>
 <small>近期：2025-01-01 至 2026-12-02。近 5 年按同一截止日的滚动 60 个月处理；数量单位为条。</small></section>
@@ -111,19 +111,25 @@ function calculate(d,i){
 }
 function render(){
   const states=data.map(calculate),fmt=n=>n.toFixed(2);
-  const metrics=[
-    ["生产累计：2025-01 至 2026-12-02",(s,d)=>d.recent],
-    ["减：12 月 1–2 日",s=>`${fmt(s.days)}（${s.supplied?"实绩":"固定估算"}）`],
-    ["23 个月对照：2025-01 至 2026-11",s=>`${fmt(s.h)}（${s.supplied?"实绩差算":"估算"}）`],
-    ["23 个月模型合计",s=>s.p?fmt(s.p.sum):"—"],
-    ["差额：模型 − 对照",s=>s.p?fmt(Math.abs(s.p.sum-s.h)<1e-9?0:s.p.sum-s.h):"—"],
-    ["60 个完整月固定合计：2021-12 至 2026-11（估算）",(s,d)=>fmt(37*start(d)+s.h)]
-  ];
-  $("checks").innerHTML=metrics.map(([label,fn],k)=>`<tr><th scope="row">${label}</th>${states.map((s,i)=>`<td>${k===0||s.h!==undefined?fn(s,data[i]):"—"}</td>`).join("")}</tr>`).join("");
   $("months").innerHTML=Array.from({length:61},(_,m)=>{
     const month=11+m,date=`${2021+Math.floor(month/12)}-${String(month%12+1).padStart(2,"0")}`;
     return `<tr><td>${m+1}</td><td>${date}</td>${states.map(({series:v})=>`<td>${v?fmt(v[m]):"—"}</td><td>${v&&m?pct(v[m]/v[m-1]-1):"—"}</td>`).join("")}</tr>`;
   }).join("");
+  const sum=values=>values.reduce((total,x)=>total+x,0);
+  const columns=states.map(({series,days,h,supplied},i)=>{
+    const d=data[i], recent=series&&sum(series.slice(37,60)), first60=series&&sum(series.slice(0,60));
+    const rolling=series&&first60-series[0]*fraction+days;
+    return [d.recent,days===undefined?undefined:`${fmt(days)}（${supplied?"实绩":"固定估算"}）`,
+      h===undefined?undefined:`${fmt(h)}（${supplied?"实绩差算":"估算"}）`,
+      recent,series&&recent-h,first60,series&&sum(series),rolling,d.total,series&&rolling-d.total];
+  });
+  const labels=["生产累计：2025-01 至 2026-12-02","减：2026 年 12 月 1–2 日",
+    "23 个月对照：2025-01 至 2026-11","23 个月明细合计（第 38–60 月）","23 个月差额：明细 − 对照",
+    "60 个完整月合计（截至 2026-11）","61 个完整月合计（含 2026-12 全月预测）",
+    "滚动五年：模型折算合计","滚动五年：实际生产总量","五年差额：模型 − 实绩"];
+  $("checks").innerHTML=labels.map((label,j)=>`<tr><th scope="row">${label}</th>${columns.map(col=>{
+    const v=col[j]; return `<td>${typeof v==="number"?fmt(Math.abs(v)<1e-9?0:v):(v??"—")}</td>`;
+  }).join("")}</tr>`).join("");
 }
 data.forEach((d,i)=>{
   for(const [container,key,attrs] of [

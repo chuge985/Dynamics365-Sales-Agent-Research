@@ -1,0 +1,179 @@
+<!doctype html>
+<html lang="zh-CN">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>销售新增量 · 指数模型估算器</title>
+<style>
+:root{color-scheme:light;--ink:#20353c;--muted:#526a72;--line:#d5e0e2;--teal:#176e67;--blue:#4160a1;--bg:#f4f6f7}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.65 system-ui,"Microsoft YaHei",sans-serif}
+main{max-width:1060px;margin:auto;padding:32px 18px 56px}h1,h2,p{margin:0 0 .55em}h1{font-size:clamp(27px,5vw,40px);line-height:1.2}h2{font-size:21px}header{margin-bottom:20px}.tag,small,.muted{color:var(--muted)}.tag{font-weight:700;letter-spacing:.08em}
+section,article{background:white;border:1px solid var(--line);border-radius:14px;padding:20px;margin-top:16px}.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,290px),1fr));gap:14px}
+article{border-top:4px solid var(--teal)}article:nth-child(2){border-top-color:var(--blue)}
+button,input{font:inherit;border:1px solid #aebfc2;border-radius:8px;padding:8px 11px}button{background:white;cursor:pointer;margin:4px 6px 4px 0;color:#174e59}button:hover{background:#e8f3f1}.mode button[aria-pressed=true]{background:#174e59;color:white}input{width:100%;margin:5px 0 8px}label{display:block;color:#365660}
+fieldset{border:0;padding:0;margin:13px 0 0;min-width:0}fieldset[hidden],[hidden]{display:none!important}
+.result{border-top:1px solid var(--line);padding-top:10px;margin-top:8px;min-height:130px;font-variant-numeric:tabular-nums}.big{font-size:34px;line-height:1.2;color:#144d56;font-weight:750}.pill{display:inline-block;background:#edf5f4;border-radius:99px;padding:2px 9px;margin:2px}
+.scroll{overflow:auto}#timeline{max-height:520px}table{width:100%;border-collapse:collapse;font-variant-numeric:tabular-nums}th,td{text-align:right;border-bottom:1px solid #e0e6e8;padding:8px;white-space:nowrap}th:first-child,td:first-child{text-align:left}thead th{position:sticky;top:0;background:#eff5f5;z-index:1}.last{background:#e8f4ef;font-weight:700}
+code{background:#edf5f4;color:#144d56;border-radius:4px;padding:2px 5px}ol{padding-left:1.5em}li{margin:8px 0}.note{border-left:3px solid #c29643;padding-left:12px;color:#664f25}
+</style>
+<main>
+<header>
+<div class="tag">销售运营 / 指数增长情景</div>
+<h1>销售新增量 · 指数模型估算器</h1>
+<p>估算 2026 年 12 月全月新增 Lead 与 Opportunity。选择输入指数加速参数 <b>q</b>，或输入 12 月全月目标反求 q；两种模式互斥。</p>
+</header>
+
+<section>
+<h2>选择输入方式</h2>
+<div class="mode">
+<button id="modeQ" aria-pressed="true">输入 q → 计算估算量</button>
+<button id="modeTarget" aria-pressed="false">输入 12 月目标 → 反求 q</button>
+</div>
+<fieldset id="qFields"><legend>指数参数 q（0.9–1.1）</legend><p class="muted">q = 1.002 表示每月的增长因子相对上月提高 0.2%。Lead 与 Opportunity 可分别设置。</p><div class="grid" id="qInputs"></div></fieldset>
+<fieldset id="targetFields" disabled hidden><legend>2026 年 12 月全月目标（条）</legend><p class="muted">每个对象单独反求 q，并重新校准 a。可行范围取决于 q 的限制 0.9–1.1。</p><div class="grid" id="targetInputs"></div></fieldset>
+<div id="presets"></div>
+</section>
+
+<div class="grid" id="results"></div>
+
+<section>
+<h2>61 个月估算明细</h2>
+<p>2021 年 12 月至 2026 年 12 月。前 37 个月按更早期间月均量平铺；自 2025 年 1 月起按指数函数递推。首月没有可比较的上月环比。</p>
+<div class="scroll" id="timeline" tabindex="0" aria-label="月度估算明细，可滚动">
+<table><thead><tr><th>序号</th><th>月份</th><th>Lead（条）</th><th>Lead 环比</th><th>Opportunity（条）</th><th>Opportunity 环比</th></tr></thead><tbody id="months"></tbody></table>
+</div><small>表格数量显示两位小数；累计校验使用未取整值。前 37 个月是月均分摊假设，不是历史月度实绩。</small>
+</section>
+
+<section>
+<h2>累计量校验与近五年对照</h2>
+<div class="scroll"><table><thead><tr><th>指标（条）</th><th>Lead</th><th>Opportunity</th></tr></thead><tbody id="checks"></tbody></table></div>
+<small>近期实绩截至 2026-12-02，按 23 个完整月加 12 月 2 天计算；模型用 2/31 × 12 月全月量折算这两天。滚动五年按 2021-12-03 至 2026-12-02 对齐。</small>
+</section>
+
+<section>
+<h2>模型公式与变量</h2>
+<ol>
+<li>索引 \(t=0\) 为模型起点，\(t=1\) 为 2025 年 1 月，\(t=24\) 为 2026 年 12 月。起点 <code>N(0) = (T − R) / (37 − 2/31)</code>。</li>
+<li>月增长因子按指数变化：<code>1 + g(t) = (1 + a) × q^(t−1) = (1 + a) × exp(k × (t−1))</code>，其中 <code>k = ln(q)</code>。</li>
+<li>先递推数量：<code>N(t) = N(t−1) × [1 + g(t)]</code>。给定 q 后，数值求解 a，使 <code>Σ N(1..23) + (2/31) × N(24) = R</code>。</li>
+<li>若输入目标，则以二分法搜索 q；每试一个 q，都重新求 a，直到模型的 <code>N(24)</code> 等于目标。</li>
+<li>12 月先算 <code>g(24) = (1+a) × q^23 − 1</code>，再算 <code>N(24) = N(23) × [1+g(24)]</code>。同比为 <code>N(24)/N(12) − 1</code>，按过去 12 个月复合计算。</li>
+</ol>
+<p class="note">q 是需要设定的情景参数。现有汇总数据可校准 a，但无法唯一推断 q；预测结果随 q 改变，不应把示例情景误认为实测趋势。</p>
+</section>
+<noscript>请启用 JavaScript 使用本地估算功能。</noscript>
+</main>
+<script>
+"use strict";
+const data=[
+  {name:"Lead",total:1713,recent:1379},
+  {name:"Opportunity",total:4551,recent:1724}
+];
+const fraction=2/31,qMin=.9,qMax=1.1;
+const $=id=>document.getElementById(id);
+const start=d=>(d.total-d.recent)/(37-fraction);
+const pct=x=>(100*x).toFixed(2)+"%";
+const fmt=x=>Number.isFinite(x)?(Math.abs(x)<0.005?0:x).toFixed(2):"—";
+
+function trajectory(d,a,q){
+  const n=[start(d)];
+  for(let t=1;t<=24;t++) n.push(n[t-1]*(1+a)*Math.pow(q,t-1));
+  let recent=0;
+  for(let t=1;t<=23;t++) recent+=n[t];
+  recent+=fraction*n[24];
+  return {n,recent,a,q,g:n[24]/n[23]-1};
+}
+function solveA(d,q){
+  let lo=-1,hi=1;
+  while(trajectory(d,hi,q).recent<d.recent){
+    hi=hi*2+1;
+    if(hi>1e6) throw new Error("无法校准 a；请检查 q 或生产累计数据。");
+  }
+  for(let i=0;i<70;i++){
+    const mid=(lo+hi)/2;
+    if(trajectory(d,mid,q).recent<d.recent)lo=mid;else hi=mid;
+  }
+  return trajectory(d,(lo+hi)/2,q);
+}
+function solveQ(d,target){
+  const lowResult=solveA(d,qMin),highResult=solveA(d,qMax);
+  const lower=Math.min(lowResult.n[24],highResult.n[24]);
+  const upper=Math.max(lowResult.n[24],highResult.n[24]);
+  if(!Number.isFinite(target)||target<lower-1e-8||target>upper+1e-8)
+    return {error:`在 q=${qMin} 至 ${qMax} 范围内，全月目标须为 ${lower.toFixed(2)} 至 ${upper.toFixed(2)} 条。`};
+  let lo=qMin,hi=qMax;
+  const increasing=highResult.n[24]>=lowResult.n[24];
+  for(let i=0;i<70;i++){
+    const mid=(lo+hi)/2,midValue=solveA(d,mid).n[24];
+    if((midValue<target)===increasing)lo=mid;else hi=mid;
+  }
+  return solveA(d,(lo+hi)/2);
+}
+let targetMode=false;
+function setMode(value){
+  targetMode=value;
+  $("qFields").hidden=value;$("qFields").disabled=value;
+  $("targetFields").hidden=!value;$("targetFields").disabled=!value;
+  $("modeQ").setAttribute("aria-pressed",String(!value));
+  $("modeTarget").setAttribute("aria-pressed",String(value));
+  render();
+}
+$("modeQ").onclick=()=>setMode(false);
+$("modeTarget").onclick=()=>setMode(true);
+
+data.forEach((d,i)=>{
+  $("qInputs").insertAdjacentHTML("beforeend",`<label>${d.name}<input id="q${i}" type="number" step="any" min="${qMin}" max="${qMax}" value="1.002"></label>`);
+  $("targetInputs").insertAdjacentHTML("beforeend",`<label>${d.name}<input id="target${i}" type="number" step="any" min="0" value="${i===0?"223.2984":"88.7551"}"></label>`);
+  $("results").insertAdjacentHTML("beforeend",`<article><h2>${d.name}</h2><div id="result${i}" class="result" aria-live="polite"></div></article>`);
+  for(const id of [`q${i}`,`target${i}`])$(id).addEventListener("input",render);
+});
+function render(){
+  const results=data.map((d,i)=>{
+    const result=targetMode?solveQ(d,$(`target${i}`).valueAsNumber):(()=> {
+      const q=$(`q${i}`).valueAsNumber;
+      if(!Number.isFinite(q)||q<qMin||q>qMax)return {error:`q 请输入 ${qMin} 至 ${qMax} 之间的数值。`};
+      return solveA(d,q);
+    })();
+    const el=$(`result${i}`);
+    if(result.error){el.textContent=result.error;return null;}
+    const {n,a,q,g}=result,k=Math.log(q),annual=n[24]/n[12]-1;
+    el.innerHTML=`<div class="big">${fmt(n[24])} 条</div><span class="pill">q = ${q.toFixed(8)}</span><span class="pill">k = ${k.toFixed(8)}</span><br>
+      a = ${a.toFixed(8)}（${pct(a)}）<br>12 月环比 <b>${pct(g)}</b> · 12 月同比 <b>${pct(annual)}</b><br>
+      ${fmt(n[23])} × (1 + ${pct(g)}) = ${fmt(n[24])}<br><small>近期累计校验：${fmt(result.recent)} / ${d.recent} 条</small>`;
+    return result;
+  });
+  const series=results.map(r=>r?[...Array(37).fill(r.n[0]),...r.n.slice(1)]:null);
+  $("months").innerHTML=Array.from({length:61},(_,m)=>{
+    const offset=11+m,date=`${2021+Math.floor(offset/12)}-${String(offset%12+1).padStart(2,"0")}`;
+    return `<tr class="${m===60?"last":""}"><td>${m+1}</td><td>${date}</td>${series.map(v=>`<td>${v?fmt(v[m]):"—"}</td><td>${v&&m?pct(v[m]/v[m-1]-1):"—"}</td>`).join("")}</tr>`;
+  }).join("");
+  const sum=values=>values.reduce((s,x)=>s+x,0);
+  const columns=results.map((r,i)=>{
+    if(!r)return null;
+    const v=series[i],rolling=sum(v.slice(0,60))-v[0]*fraction+fraction*r.n[24];
+    return {
+      recentData:data[i].recent,firstTwoDays:fraction*r.n[24],
+      recentModel:sum(r.n.slice(1,24)),recentDelta:sum(r.n.slice(1,24))-data[i].recent+fraction*r.n[24],
+      sixty:sum(v.slice(0,60)),sixtyOne:sum(v),rolling,actual:data[i].total,rollingDelta:rolling-data[i].total
+    };
+  });
+  const lines=[
+    ["近五年实际总量",c=>c.actual],
+    ["近期生产累计（2025-01 至 2026-12-02）",c=>c.recentData],
+    ["12 月 1–2 日估算（全月 × 2/31）",c=>c.firstTwoDays],
+    ["2025-01 至 2026-11 模型合计",c=>c.recentModel],
+    ["近期累计校验差额（含 12 月前两天）",c=>c.recentDelta],
+    ["60 个完整月模型合计（截至 2026-11）",c=>c.sixty],
+    ["61 个完整月模型合计（含 12 月预测）",c=>c.sixtyOne],
+    ["滚动五年模型折算总量",c=>c.rolling],
+    ["滚动五年差额（模型 − 实际）",c=>c.rollingDelta]
+  ];
+  $("checks").innerHTML=lines.map(([label,value])=>`<tr><th scope="row">${label}</th>${columns.map(c=>`<td>${c?fmt(value(c)):"—"}</td>`).join("")}</tr>`).join("");
+}
+for(const [label,q] of [["基准 q = 1.002",1.002],["较缓 q = 1.001",1.001],["较快 q = 1.005",1.005]]){
+  const button=document.createElement("button");button.textContent=label;
+  button.onclick=()=>{setMode(false);data.forEach((_,i)=>$(`q${i}`).value=q);render();};
+  $("presets").append(button);
+}
+render();
+</script>
+</html>
