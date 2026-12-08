@@ -1,0 +1,151 @@
+<!doctype html>
+<html lang="zh-CN">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>销售新增量 · 情景计算器</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#f4f6f7;color:#20353c;font:16px/1.65 system-ui,"Microsoft YaHei",sans-serif}main{max-width:980px;margin:auto;padding:36px 20px 60px}h1,h2,h3,p{margin:0 0 .45em}h1{font-size:clamp(26px,5vw,40px);line-height:1.25}h2{font-size:22px}header{margin-bottom:24px}.tag,small{color:#486974}.tag{font-weight:700;letter-spacing:.08em}section,article{background:white;border:1px solid #d5e0e2;border-radius:14px;padding:20px;margin-top:16px}.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,300px),1fr));gap:16px}article{border-top:4px solid #1d7970}article:nth-child(2){border-top-color:#4160a1}button,input{font:inherit;border:1px solid #aebfc2;border-radius:7px;padding:5px 12px}button{background:#fff;cursor:pointer;margin:4px 6px 0 0;color:#174e59}button:hover{background:#e2f2ef}input{width:100%;margin:5px 0 8px}strong.big{font-size:36px;line-height:1.3;color:#144d56}.result{margin-top:12px;border-top:1px solid #dae3e4;padding-top:12px;min-height:130px;font-variant-numeric:tabular-nums}.scroll{overflow-x:auto}table{width:100%;border-collapse:collapse;font-variant-numeric:tabular-nums}th,td{text-align:right;border-bottom:1px solid #e0e6e8;padding:8px;white-space:nowrap}th:first-child,td:first-child{text-align:left}th{color:#4b6067}ol{padding-left:1.5em}li{margin:9px 0}code{color:#144d56;background:#edf5f4;padding:2px 5px;border-radius:4px}.note{border-left:3px solid #c29643;padding-left:12px;color:#664f25}
+</style>
+<style>
+[hidden]{display:none!important}.mode{display:flex;gap:8px;flex-wrap:wrap}.mode button[aria-pressed=true]{background:#174e59;color:white}fieldset{border:0;padding:0;margin:12px 0 0;min-width:0}fieldset label,details label{display:block;color:#365660}summary{cursor:pointer;font-weight:650}#timeline{max-height:490px}#timeline thead th{position:sticky;top:0;background:#eff5f5}#timeline tr:last-child{background:#e8f4ef;font-weight:700}
+</style>
+<main>
+<header><div class="tag">销售运营 / 容量预算</div><h1>12 月新增量情景计算器</h1>
+<p>预测 2026 年 12 月全月（含 1–2 日）。输入每月加速幅度，查看在历史累计量不变时，新增记录会如何分布。</p></header>
+<section><h2>选择计算方向</h2><div class="mode"><button id="forward" aria-pressed="true">输入 b → 估算全月数量</button><button id="inverse" aria-pressed="false">输入全月数量 → 反求 b</button></div>
+<fieldset id="slopes"><legend>斜率 b（小数，范围 0 至 0.1）</legend><div class="grid" id="slopeInputs"></div></fieldset>
+<fieldset id="goals" hidden disabled><legend>2026 年 12 月全月目标（条，含 1–2 日）</legend><div class="grid" id="goalInputs"></div></fieldset>
+<div id="presets"></div></section>
+<div class="grid" id="cards"></div>
+<section><h2>历史合计与生产对照</h2>
+<details><summary>补录 2026 年 12 月 1–2 日实际新增数</summary><p>留空时使用原 b = 0.002 基准的全月量 × 2/31，不随情景变化。若已知实绩，可按对象单独替换。</p><div class="grid" id="actuals"></div></details>
+<div class="scroll"><table><thead><tr><th>指标（条）</th><th>Lead</th><th>Opportunity</th></tr></thead><tbody id="checks"></tbody></table></div>
+<small>23 个月对照值 = 截至 12 月 2 日生产累计 − 12 月前两天新增量。留空时为估算对照，并非独立观测。差额为零表示累计约束满足，不代表各月估算等于实绩。</small></section>
+<section><h2>61 个月的新增量与环比</h2>
+<p>2021 年 12 月至 2026 年 12 月 · 前 37 个月因缺少月明细，按更早时期月均量平铺；第 38 个月起按增长函数推算。首月无上月可比。</p>
+<div class="scroll" id="timeline" tabindex="0" aria-label="月度明细，可滚动"><table><thead><tr><th>序号</th><th>月份</th><th>Lead（条）</th><th>环比</th><th>Opportunity（条）</th><th>环比</th></tr></thead><tbody id="months"></tbody></table></div><small>各月保留两位小数显示，合计按未取整值计算。</small></section>
+<section><h2>生产数据与模型起点</h2>
+<div class="scroll"><table><thead><tr><th>对象</th><th>近 5 年 T</th><th>近期 R</th><th>更早时期 T − R</th><th>起点 N(0)</th></tr></thead><tbody id="history"></tbody></table></div>
+<small>近期：2025-01-01 至 2026-12-02。近 5 年按同一截止日的滚动 60 个月处理；数量单位为条。</small></section>
+<section><h2>计算步骤与变量</h2><ol>
+<li><b>确定起点。</b> t 是月份编号：0 为 2024 年 12 月，1 为 2025 年 1 月，24 为 2026 年 12 月。没有起点月实绩，用更早时期月均量代替：<code>N(0) = (T − R) / (37 − 2/31)</code>。</li>
+<li><b>设定斜率 b。</b> 每月环比为 <code>g(t) = a + b × (t − 1)</code>。a 是首月环比；b 是每过一个月环比增加的幅度，输入 0.002 表示每月提高 0.20 个百分点。</li>
+<li><b>锁定截至 11 月的合计，再校准 a。</b> 设 D 为 12 月前两天新增量（实绩优先，否则用固定基准估算）。给定 b，以二分法调整 a，逐月递推 <code>N(t) = N(t−1) × [1 + g(t)]</code>，使 <code>N(1) + … + N(23) = R − D</code>。60 个完整自然月合计为 <code>37 × N(0) + R − D</code>；比滚动五年 T 多计 2021 年 12 月前两天的估算量，少计 2026 年 12 月前两天。</li>
+<li><b>计算全月。</b> 先算 <code>g(24) = a + 23b</code>，再算 <code>N(24) = N(23) × [1 + g(24)]</code>。同比为 <code>N(24) / N(12) − 1</code>，无需再乘一次。中间值不取整。</li>
+<li><b>反求数量目标。</b> 在外层用二分法调整 b；每次都按第 3 步重新求 a，直至 N(24) 等于输入目标。反求参数是达到目标的条件，不是实测增长趋势。</li>
+</ol></section>
+<noscript>请启用 JavaScript 以使用本地计算功能。</noscript>
+</main>
+<script>
+"use strict";
+const data = [
+  {name:"Lead", total:1713, recent:1379, base:220},
+  {name:"Opportunity", total:4551, recent:1724, base:89}
+];
+const fraction = 2/31, maxB = 0.1;
+const start = d => (d.total-d.recent)/(37-fraction);
+function path(d,a,b) {
+  const n = [start(d)];
+  let sum = 0;
+  for (let t=1;t<=24;t++) {
+    n.push(n[t-1]*(1+a+(t-1)*b));
+    if(t<24) sum += n[t];
+  }
+  return {n,sum,a,b,g:a+23*b};
+}
+function bisect(fn,lo,hi,target) {
+  if (!(fn(lo)<=target && target<=fn(hi))) throw new Error("目标超出当前求解范围。");
+  for(let i=0;i<60;i++) {
+    const mid=(lo+hi)/2;
+    if(fn(mid)<target) lo=mid; else hi=mid;
+  }
+  return (lo+hi)/2;
+}
+function fit(d,b,history) {
+  const a=bisect(a=>path(d,a,b).sum,-1,1,history);
+  return path(d,a,b);
+}
+const $ = id=>document.getElementById(id);
+const pct = n=>(100*n).toFixed(2)+"%";
+const fixedDays=data.map(d=>{
+  const a=bisect(a=>{const p=path(d,a,.002);return p.sum+fraction*p.n[24]},-1,1,d.recent);
+  return fraction*path(d,a,.002).n[24];
+});
+let reverse=false;
+function setMode(value){
+  reverse=value;
+  for(const [id,off] of [["slopes",reverse],["goals",!reverse]]){
+    $(id).disabled=off; $(id).hidden=off;
+  }
+  $("forward").setAttribute("aria-pressed",String(!reverse));
+  $("inverse").setAttribute("aria-pressed",String(reverse));
+  render();
+}
+$("forward").onclick=()=>setMode(false);
+$("inverse").onclick=()=>setMode(true);
+function calculate(d,i){
+  const out=$("r"+i), actual=$("d"+i);
+  const supplied=actual.value!=="", days=supplied?actual.valueAsNumber:fixedDays[i];
+  if(!actual.validity.valid || days>=d.recent){
+    out.textContent=`前两天实绩须为 0 至 ${d.recent-1} 的整数，且须留有可校准的历史数量。`;return {};
+  }
+  const h=d.recent-days, state={days,h,supplied}, bInput=$("b"+i), goal=$("q"+i);
+  let b=bInput.valueAsNumber;
+  if(reverse){
+    const target=goal.valueAsNumber, dec=b=>fit(d,b,h).n[24];
+    const low=Math.max(days,dec(0)),high=dec(maxB);
+    if(!Number.isFinite(target)||target<low-1e-9||target>high+1e-9){
+      out.textContent=low>high?"在当前实绩和 b 范围内没有可行目标。":
+        `当前 b 范围下，全月目标须在 ${low.toFixed(4)} 至 ${high.toFixed(4)} 条之间（边界为近似值）。`;return state;
+    }
+    b=bisect(dec,0,maxB,Math.max(dec(0),Math.min(high,target)));
+  }else if(!Number.isFinite(b)||b<0||b>maxB){
+    out.textContent="请输入 0 至 0.1 之间的斜率 b。";return state;
+  }
+  const p=fit(d,b,h),{a,n,g}=p;
+  if(n[24]+1e-9<days){out.textContent="该情景全月量低于前两天新增量，请提高 b 或核对实绩。";return state;}
+  out.innerHTML=`<strong class="big">${Math.round(n[24])}</strong> 条 · 全月新增<br>
+    b = ${b.toFixed(8)}　a = ${a.toFixed(8)}<br>首月环比 ${pct(a)} · 12 月环比 <b>${pct(g)}</b><br>
+    11 月 ${n[23].toFixed(2)} × (1 + ${pct(g)}) ≈ ${n[24].toFixed(2)}<br><small>12 月模型同比 ${pct(n[24]/n[12]-1)}</small>`;
+  return {...state,p,series:[...Array(37).fill(n[0]),...n.slice(1)]};
+}
+function render(){
+  const states=data.map(calculate),fmt=n=>n.toFixed(2);
+  const metrics=[
+    ["生产累计：2025-01 至 2026-12-02",(s,d)=>d.recent],
+    ["减：12 月 1–2 日",s=>`${fmt(s.days)}（${s.supplied?"实绩":"固定估算"}）`],
+    ["23 个月对照：2025-01 至 2026-11",s=>`${fmt(s.h)}（${s.supplied?"实绩差算":"估算"}）`],
+    ["23 个月模型合计",s=>s.p?fmt(s.p.sum):"—"],
+    ["差额：模型 − 对照",s=>s.p?fmt(Math.abs(s.p.sum-s.h)<1e-9?0:s.p.sum-s.h):"—"],
+    ["60 个完整月固定合计：2021-12 至 2026-11（估算）",(s,d)=>fmt(37*start(d)+s.h)]
+  ];
+  $("checks").innerHTML=metrics.map(([label,fn],k)=>`<tr><th scope="row">${label}</th>${states.map((s,i)=>`<td>${k===0||s.h!==undefined?fn(s,data[i]):"—"}</td>`).join("")}</tr>`).join("");
+  $("months").innerHTML=Array.from({length:61},(_,m)=>{
+    const month=11+m,date=`${2021+Math.floor(month/12)}-${String(month%12+1).padStart(2,"0")}`;
+    return `<tr><td>${m+1}</td><td>${date}</td>${states.map(({series:v})=>`<td>${v?fmt(v[m]):"—"}</td><td>${v&&m?pct(v[m]/v[m-1]-1):"—"}</td>`).join("")}</tr>`;
+  }).join("");
+}
+data.forEach((d,i)=>{
+  for(const [container,key,attrs] of [
+    ["slopeInputs","b",'step="any" min="0" max="0.1" value="0.002"'],
+    ["goalInputs","q",`step="any" min="0" value="${d.base}"`],
+    ["actuals","d",`step="1" min="0" max="${d.recent-1}" placeholder="固定基准估算 ${fixedDays[i].toFixed(2)}"`]
+  ]){
+    $(container).insertAdjacentHTML("beforeend",`<label>${d.name}<input id="${key+i}" type="number" ${attrs}></label>`);
+    $(key+i).addEventListener("input",render);
+  }
+  $("cards").insertAdjacentHTML("beforeend",`<article><h2>${d.name}</h2><div id="r${i}" class="result" aria-live="polite"></div></article>`);
+  $("history").insertAdjacentHTML("beforeend",`<tr><td>${d.name}</td><td>${d.total}</td><td>${d.recent}</td><td>${d.total-d.recent}</td><td>${start(d).toFixed(4)}</td></tr>`);
+});
+["恢复基准","应用 2 倍目标","应用 3 倍目标"].forEach((label,j)=>{
+  const button=document.createElement("button");
+  button.textContent=label;
+  button.onclick=()=>{
+    data.forEach((d,i)=>{if(j===0)$("b"+i).value=.002;else $("q"+i).value=d.base*(j+1)});
+    setMode(j!==0);
+  };
+  $("presets").append(button);
+});
+render();
+</script>
+</html>
