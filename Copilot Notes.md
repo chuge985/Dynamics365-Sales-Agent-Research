@@ -5,7 +5,7 @@ Copilot Chat isn't available
 Chat blocked illustration
 Copilot Chat isn't available in your region. You can still use Search and Apps.
 也找不到创建的agent
-
+![alt text](./image-noCopilotChat.png)
 ### 解决：需确定账户是否被分配有效的 Microsoft 365 Copilot 许可证
 
 最终原因：需要获得有效的 Microsoft 365 Copilot Service License
@@ -60,3 +60,29 @@ https://learn.microsoft.com/en-us/microsoft-agent-365/admin/agent-registry-overv
 ![alt text](./image-AddAgent.png)
 ### 在Agents 中打开该Agent 使用
 ![alt text](./image-openAgent.png)
+
+# 查看 Agent 相关的发布计划
+https://www.microsoft.com/zh-cn/microsoft-365/roadmap?searchterms=Declarative+Agent
+在该网站中搜索：
+1. Declarative Agent
+2. model-driven app
+3. Power Apps
+4. 576752
+5. 574104
+6. 578068
+
+其他计划：
+1. business function
+
+
+下载MDA agent zip文件：
+https://learn.microsoft.com/en-us/power-apps/maker/model-driven-apps/enable-your-app-copilot
+
+新的路线图：
+https://www.microsoft.com/zh-cn/microsoft-365/roadmap
+
+旧的发布计划已经下线：
+https://learn.microsoft.com/en-us/dynamics365/release-plans/archived-plans
+
+官方博客，初次预览发布：
+https://www.microsoft.com/en-us/power-platform/blog/power-apps/public-preview-your-business-apps-now-part-of-every-conversation/

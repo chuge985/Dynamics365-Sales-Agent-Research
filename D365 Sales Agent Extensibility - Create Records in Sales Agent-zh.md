@@ -1,5 +1,5 @@
 根据微软官方文档，在 Sales agent（Sales 智能体）中启用 **Dynamics 365 记录创建**功能，核心逻辑是**“下载模型驱动应用包 → 作为自定义 agent 上传 → 将其工具和知识扩展到 Sales agent”**。
-
+https://learn.microsoft.com/en-us/microsoft-sales-copilot/set-up-record-creation-dynamics-365?context=/dynamics365/context/sales-context
 ---
 
 ### 前置条件（缺一不可）
